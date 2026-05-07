@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SYSTEM — Simulador de Gestión de Procesos</title>
+<style>
+  :root {
+    --bg: #0f1117; --bg2: #1a1d2e; --bg3: #22253a;
+    --accent: #6366f1; --accent2: #10b981; --accent3: #f59e0b;
+    --danger: #ef4444; --text: #e2e8f0; --text2: #94a3b8;
+    --border: #334155; --card-r: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  /* ── Header ── */
+  .header { background: var(--bg2); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; position: sticky; top:0; z-index:100; }
+  .header-left { display: flex; align-items: center; gap: 14px; }
+  .header-icon { font-size: 28px; }
+  .header-title { font-size: 20px; font-weight: 700; }
+  .header-sub { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+  .badge-online { background: rgba(16,185,129,.15); color: var(--accent2); border: 1px solid rgba(16,185,129,.3); }
+  .badge-offline { background: rgba(239,68,68,.15); color: var(--danger); border: 1px solid rgba(239,68,68,.3); }
+  .badge-running { background: rgba(99,102,241,.15); color: var(--accent); border: 1px solid rgba(99,102,241,.3); }
+
+  /* ── Layout principal ── */
+  .main { display: grid; grid-template-columns: 300px 1fr; gap: 0; height: calc(100vh - 61px); }
+
+  /* ── Panel izquierdo ── */
+  .sidebar { background: var(--bg2); border-right: 1px solid var(--border); padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+  .section-title { font-size: 11px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+
+  .control-group { display: flex; flex-direction: column; gap: 8px; }
+  label { font-size: 12px; color: var(--text2); }
+  input, select { width: 100%; background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; color: var(--text); font-size: 13px; outline: none; transition: border-color .2s; }
+  input:focus, select:focus { border-color: var(--accent); }
+  input[type=range] { padding: 4px 0; cursor: pointer; accent-color: var(--accent); }
+
+  .btn { width: 100%; padding: 10px 16px; border-radius: 8px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .2s; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #4f52d9; }
+  .btn-success { background: var(--accent2); color: #fff; }
+  .btn-success:hover { background: #059669; }
+  .btn-warning { background: var(--accent3); color: #000; }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-secondary { background: var(--bg3); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { border-color: var(--accent); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+  .divider { border: none; border-top: 1px solid var(--border); }
+
+  /* Proceso card del sidebar */
+  .proc-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+  .proc-item { background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; cursor: pointer; transition: border-color .2s; }
+  .proc-item:hover { border-color: var(--accent); }
+  .proc-item .pname { font-weight: 600; color: var(--text); }
+  .proc-item .pmeta { color: var(--text2); margin-top: 2px; }
+  .proc-item.expulsivo { border-left: 3px solid var(--danger); }
+  .proc-item.noexp { border-left: 3px solid var(--accent2); }
+
+  /* ── Panel derecho ── */
+  .content { display: flex; flex-direction: column; overflow: hidden; }
+
+  /* Tabs */
+  .tabs { background: var(--bg2); border-bottom: 1px solid var(--border); display: flex; gap: 0; padding: 0 20px; }
+  .tab { padding: 14px 20px; font-size: 13px; font-weight: 600; color: var(--text2); cursor: pointer; border-bottom: 2px solid transparent; transition: all .2s; }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab:hover { color: var(--text); }
+
+  .tab-content { display: none; flex: 1; overflow-y: auto; padding: 20px; }
+  .tab-content.active { display: flex; flex-direction: column; gap: 16px; }
+
+  /* ── Modelo de Estados ── */
+  .estados-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  .estado-section { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--card-r); overflow: hidden; }
+  .estado-header { padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
+  .estado-nombre { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .estado-count { font-size: 12px; background: var(--bg3); padding: 2px 10px; border-radius: 12px; color: var(--text2); }
+  .estado-listo .estado-nombre { color: #60a5fa; }
+  .estado-ejecucion .estado-nombre { color: var(--accent); }
+  .estado-terminado .estado-nombre { color: var(--accent2); }
+
+  .procesos-cards { padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; min-height: 80px; }
+  .proc-card { background: var(--bg3); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; min-width: 140px; transition: all .3s; }
+  .proc-card.en-ejecucion { border-color: var(--accent); box-shadow: 0 0 16px rgba(99,102,241,.3); animation: pulso 1.5s ease-in-out infinite; }
+  @keyframes pulso { 0%,100%{box-shadow:0 0 8px rgba(99,102,241,.2)} 50%{box-shadow:0 0 20px rgba(99,102,241,.5)} }
+  .proc-card.terminado { border-color: var(--accent2); opacity: .8; }
+  .proc-card-title { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+  .proc-card-meta { font-size: 11px; color: var(--text2); margin-bottom: 6px; }
+  .proc-card-badge { display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+  .badge-exp { background: rgba(239,68,68,.15); color: var(--danger); }
+  .badge-noexp { background: rgba(16,185,129,.15); color: var(--accent2); }
+
+  /* Barra de progreso */
+  .progress-wrap { margin-top: 8px; }
+  .progress-label { display: flex; justify-content: space-between; font-size: 10px; color: var(--text2); margin-bottom: 3px; }
+  .progress-bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 2px; transition: width .5s ease; }
+  .fill-listo { background: #60a5fa; }
+  .fill-ejecucion { background: var(--accent); }
+  .fill-terminado { background: var(--accent2); }
+
+  .empty-state { color: var(--text2); font-size: 13px; padding: 16px; text-align: center; width: 100%; }
+
+  /* ── Stats bar ── */
+  .stats-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .stat-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--card-r); padding: 16px; text-align: center; }
+  .stat-val { font-size: 28px; font-weight: 700; }
+  .stat-lbl { font-size: 11px; color: var(--text2); margin-top: 4px; }
+  .stat-listo .stat-val { color: #60a5fa; }
+  .stat-exec .stat-val { color: var(--accent); }
+  .stat-term .stat-val { color: var(--accent2); }
+  .stat-th .stat-val { color: var(--accent3); }
+
+  /* ── Reporte ── */
+  .reporte-table-wrap { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--card-r); overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { background: var(--bg3); color: var(--text2); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+  tbody tr { border-bottom: 1px solid var(--border); transition: background .15s; }
+  tbody tr:hover { background: var(--bg3); }
+  tbody td { padding: 10px 14px; }
+  .chip { display: inline-block; padding: 2px 8px; border-radius: 8px; font-size: 11px; font-weight: 600; }
+  .chip-listo { background: rgba(96,165,250,.15); color: #60a5fa; }
+  .chip-ejecucion { background: rgba(99,102,241,.15); color: var(--accent); }
+  .chip-terminado { background: rgba(16,185,129,.15); color: var(--accent2); }
+  .chip-exp { background: rgba(239,68,68,.1); color: var(--danger); }
+  .chip-noexp { background: rgba(16,185,129,.1); color: var(--accent2); }
+
+  /* ── Gráfico ── */
+  .chart-wrap { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--card-r); padding: 20px; }
+  .chart-title { font-size: 14px; font-weight: 700; margin-bottom: 16px; }
+  #canvas-chart { width: 100%; height: 250px; display: block; }
+
+  /* ── Toast ── */
+  .toast-wrap { position: fixed; bottom: 24px; right: 24px; display: flex; flex-direction: column; gap: 8px; z-index: 999; }
+  .toast { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 18px; font-size: 13px; display: flex; align-items: center; gap: 8px; animation: slideIn .3s ease; }
+  @keyframes slideIn { from{transform:translateX(100%);opacity:0} to{transform:translateX(0);opacity:1} }
+  .toast-ok { border-left: 3px solid var(--accent2); }
+  .toast-err { border-left: 3px solid var(--danger); }
+  .toast-info { border-left: 3px solid var(--accent); }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-left">
+    <span class="header-icon">⚙</span>
+    <div>
+      <div class="header-title">SYSTEM — Simulador de Procesos</div>
+      <div class="header-sub">Universidad de Córdoba · Sistemas Operativos · Round Robin</div>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px">
+    <span id="badge-sim" class="badge badge-offline">● Simulador inactivo</span>
+    <span id="badge-sse" class="badge badge-offline">● SSE desconectado</span>
+  </div>
+</div>
+
+<div class="main">
+  <!-- ── Sidebar ── -->
+  <aside class="sidebar">
+    <div>
+      <div class="section-title">Conexión con App 1</div>
+      <div class="control-group">
+        <label>URL App 1 (REST API)</label>
+        <input type="text" id="url-app1" value="http://localhost:8085">
+        <label>Cantidad de procesos</label>
+        <input type="number" id="cant-proc" value="5" min="1" max="30">
+        <label>Ordenar por</label>
+        <select id="orden-proc">
+          <option value="cpu">Mayor uso de CPU</option>
+          <option value="memoria">Mayor uso de Memoria</option>
+        </select>
+        <button class="btn btn-primary" onclick="importarProcesos()">⟳ Importar desde App 1</button>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <div>
+      <div class="section-title">Procesos importados</div>
+      <div id="lista-importados" class="proc-list">
+        <div class="empty-state">Sin procesos importados</div>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <div>
+      <div class="section-title">Configuración Round Robin</div>
+      <div class="control-group">
+        <label>TH — Quantum (milisegundos) <span id="th-val" style="color:var(--accent);font-weight:700">500ms</span></label>
+        <input type="range" id="th-slider" min="100" max="3000" step="100" value="500" oninput="document.getElementById('th-val').textContent=this.value+'ms'">
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="section-title">Control de Simulación</div>
+      <button class="btn btn-success" id="btn-iniciar" onclick="iniciarSimulacion()">▶ Iniciar Simulación</button>
+      <button class="btn btn-warning" id="btn-pausar" onclick="pausarSimulacion()" disabled>⏸ Pausar</button>
+      <button class="btn btn-primary" id="btn-reanudar" onclick="reanudarSimulacion()" disabled>▷ Reanudar</button>
+      <button class="btn btn-danger" id="btn-detener" onclick="detenerSimulacion()" disabled>■ Detener</button>
+      <button class="btn btn-secondary" id="btn-reiniciar" onclick="reiniciarSimulacion()" disabled>↺ Reiniciar</button>
+    </div>
+  </aside>
+
+  <!-- ── Contenido ── -->
+  <div class="content">
+    <div class="tabs">
+      <div class="tab active" onclick="setTab('simulador', this)">Simulador</div>
+      <div class="tab" onclick="setTab('reporte', this)">Reporte</div>
+      <div class="tab" onclick="setTab('grafico', this)">Gráfico</div>
+    </div>
+
+    <!-- Tab: Simulador -->
+    <div id="tab-simulador" class="tab-content active">
+      <div class="stats-bar">
+        <div class="stat-card stat-listo">
+          <div class="stat-val" id="cnt-listo">0</div>
+          <div class="stat-lbl">En cola Listo</div>
+        </div>
+        <div class="stat-card stat-exec">
+          <div class="stat-val" id="cnt-exec">0</div>
+          <div class="stat-lbl">En Ejecución</div>
+        </div>
+        <div class="stat-card stat-term">
+          <div class="stat-val" id="cnt-term">0</div>
+          <div class="stat-lbl">Terminados</div>
+        </div>
+        <div class="stat-card stat-th">
+          <div class="stat-val" id="cnt-th">500</div>
+          <div class="stat-lbl">TH (ms)</div>
+        </div>
+      </div>
+
+      <div class="estados-grid">
+        <!-- Listo -->
+        <div class="estado-section estado-listo">
+          <div class="estado-header">
+            <div class="estado-nombre">⬜ LISTO</div>
+            <span class="estado-count" id="count-listo-badge">0 procesos</span>
+          </div>
+          <div class="procesos-cards" id="zona-listo">
+            <div class="empty-state">Cola vacía</div>
+          </div>
+        </div>
+
+        <!-- Ejecución -->
+        <div class="estado-section estado-ejecucion">
+          <div class="estado-header">
+            <div class="estado-nombre">▶ EJECUCIÓN</div>
+            <span class="estado-count" id="count-exec-badge">0 procesos</span>
+          </div>
+          <div class="procesos-cards" id="zona-ejecucion">
+            <div class="empty-state">CPU libre</div>
+          </div>
+        </div>
+
+        <!-- Terminado -->
+        <div class="estado-section estado-terminado">
+          <div class="estado-header">
+            <div class="estado-nombre">✔ TERMINADO</div>
+            <span class="estado-count" id="count-term-badge">0 procesos</span>
+          </div>
+          <div class="procesos-cards" id="zona-terminado">
+            <div class="empty-state">Sin procesos terminados</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: Reporte -->
+    <div id="tab-reporte" class="tab-content">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h2 style="font-size:16px;font-weight:700">Listado de Ejecución</h2>
+        <button class="btn btn-secondary" style="width:auto;padding:6px 14px" onclick="cargarReporte()">↻ Actualizar</button>
+      </div>
+      <div class="reporte-table-wrap">
+        <table id="tabla-reporte">
+          <thead>
+            <tr>
+              <th>Proceso</th>
+              <th>T.L</th>
+              <th>Ráfaga</th>
+              <th>Prioridad</th>
+              <th>T.R (TurnaRound)</th>
+              <th>T.F (Finalización)</th>
+              <th>Ejecuciones</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-reporte">
+            <tr><td colspan="8" style="text-align:center;color:var(--text2);padding:20px">Inicia la simulación para ver el reporte</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab: Gráfico -->
+    <div id="tab-grafico" class="tab-content">
+      <div class="chart-wrap">
+        <div class="chart-title">Proceso vs TurnaRound</div>
+        <canvas id="canvas-chart"></canvas>
+      </div>
+      <div class="chart-wrap">
+        <div class="chart-title">Tiempo de Ráfaga por Proceso</div>
+        <canvas id="canvas-rafaga"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toasts -->
+<div class="toast-wrap" id="toasts"></div>
+
+<script>
+// ─── Estado ───────────────────────────────────────────────────────────────────
+let procesosImportados = [];
+let estadoActual = { corriendo: false, pausado: false };
+let eventSource = null;
+let pollingInterval = null;
+let chartTR = null, chartRafaga = null;
+
+// ─── Inicialización ───────────────────────────────────────────────────────────
+window.onload = () => {
+  conectarSSE();
+  iniciarPolling();
+  inicializarCharts();
+};
+
+// ─── SSE ──────────────────────────────────────────────────────────────────────
+function conectarSSE() {
+  if (eventSource) eventSource.close();
+  eventSource = new EventSource('/api/eventos');
+  eventSource.onopen = () => {
+    document.getElementById('badge-sse').className = 'badge badge-online';
+    document.getElementById('badge-sse').textContent = '● SSE conectado';
+  };
+  eventSource.onmessage = e => {
+    const evento = e.data;
+    if (['ESTADO_CAMBIO','PROGRESO','COMPLETADO'].includes(evento)) {
+      actualizarEstado();
+    }
+    if (evento === 'COMPLETADO') {
+      toast('✔ Simulación completada', 'ok');
+      cargarReporte();
+      actualizarGraficos();
+    }
+  };
+  eventSource.onerror = () => {
+    document.getElementById('badge-sse').className = 'badge badge-offline';
+    document.getElementById('badge-sse').textContent = '● SSE desconectado';
+    setTimeout(conectarSSE, 3000);
+  };
+}
+
+// ─── Polling de respaldo ──────────────────────────────────────────────────────
+function iniciarPolling() {
+  pollingInterval = setInterval(() => {
+    if (estadoActual.corriendo) actualizarEstado();
+  }, 600);
+}
+
+// ─── Importar procesos ────────────────────────────────────────────────────────
+async function importarProcesos() {
+  const url = document.getElementById('url-app1').value.trim();
+  const cant = +document.getElementById('cant-proc').value;
+  const orden = document.getElementById('orden-proc').value;
+
+  try {
+    const res = await fetch('/api/importar', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ urlApp1: url, cantidad: cant, orden })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      procesosImportados = data.procesos;
+      renderListaImportados(procesosImportados);
+      toast(`✔ ${data.cantidad} procesos importados desde App 1`, 'ok');
+    } else {
+      toast('✘ ' + data.error, 'err');
+    }
+  } catch (e) {
+    toast('✘ Error conectando con la API: ' + e.message, 'err');
+  }
+}
+
+function renderListaImportados(procs) {
+  const c = document.getElementById('lista-importados');
+  if (!procs.length) { c.innerHTML = '<div class="empty-state">Sin procesos</div>'; return; }
+  c.innerHTML = procs.map(p => `
+    <div class="proc-item ${p.prioridad==0?'expulsivo':'noexp'}">
+      <div class="pname">${p.nombre} <small style="color:var(--text2)">[${p.pid}]</small></div>
+      <div class="pmeta">${p.prioridadTexto} · Q:${p.quantum} · TL:${p.tiempoLlegada}</div>
+    </div>`).join('');
+}
+
+// ─── Control de simulación ────────────────────────────────────────────────────
+async function iniciarSimulacion() {
+  if (!procesosImportados.length) { toast('⚠ Primero importa los procesos desde App 1', 'info'); return; }
+  const th = +document.getElementById('th-slider').value;
+  document.getElementById('cnt-th').textContent = th;
+
+  try {
+    const res = await fetch('/api/iniciar', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ procesos: procesosImportados, th })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      setControles(true, false);
+      toast('▶ ' + data.mensaje, 'ok');
+      actualizarEstado();
+    }
+  } catch (e) { toast('✘ ' + e.message, 'err'); }
+}
+
+async function pausarSimulacion() {
+  await fetch('/api/pausar', {method:'POST'});
+  setControles(true, true);
+  toast('⏸ Simulación pausada', 'info');
+}
+
+async function reanudarSimulacion() {
+  await fetch('/api/reanudar', {method:'POST'});
+  setControles(true, false);
+  toast('▷ Simulación reanudada', 'ok');
+}
+
+async function detenerSimulacion() {
+  await fetch('/api/detener', {method:'POST'});
+  setControles(false, false);
+  toast('■ Simulación detenida', 'info');
+  setTimeout(() => { actualizarEstado(); cargarReporte(); }, 500);
+}
+
+async function reiniciarSimulacion() {
+  const th = +document.getElementById('th-slider').value;
+  await fetch('/api/reiniciar', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({th})});
+  setControles(true, false);
+  toast('↺ Simulación reiniciada', 'ok');
+}
+
+function setControles(corriendo, pausado) {
+  estadoActual.corriendo = corriendo;
+  estadoActual.pausado = pausado;
+  document.getElementById('btn-iniciar').disabled = corriendo;
+  document.getElementById('btn-pausar').disabled = !corriendo || pausado;
+  document.getElementById('btn-reanudar').disabled = !pausado;
+  document.getElementById('btn-detener').disabled = !corriendo;
+  document.getElementById('btn-reiniciar').disabled = !corriendo && procesosImportados.length === 0;
+
+  const badge = document.getElementById('badge-sim');
+  if (corriendo && !pausado) { badge.className='badge badge-running'; badge.textContent='● Simulando'; }
+  else if (pausado) { badge.className='badge badge-running'; badge.textContent='⏸ Pausado'; badge.style.color='var(--accent3)'; }
+  else { badge.className='badge badge-offline'; badge.textContent='● Simulador inactivo'; }
+}
+
+// ─── Actualizar estado visual ─────────────────────────────────────────────────
+async function actualizarEstado() {
+  try {
+    const res = await fetch('/api/estado');
+    const data = await res.json();
+    if (data.corriendo !== undefined) setControles(data.corriendo, data.pausado);
+    document.getElementById('cnt-th').textContent = data.th || 500;
+
+    const listos = data.listos || [];
+    const exec = data.enEjecucion;
+    const terminados = data.terminados || [];
+
+    document.getElementById('cnt-listo').textContent = listos.length;
+    document.getElementById('cnt-exec').textContent = exec ? 1 : 0;
+    document.getElementById('cnt-term').textContent = terminados.length;
+
+    document.getElementById('count-listo-badge').textContent = listos.length + ' proceso' + (listos.length!==1?'s':'');
+    document.getElementById('count-exec-badge').textContent = (exec?1:0) + ' proceso' + (exec?'':'s');
+    document.getElementById('count-term-badge').textContent = terminados.length + ' proceso' + (terminados.length!==1?'s':'');
+
+    renderZona('zona-listo', listos, 'listo', 'Cola vacía');
+    renderZona('zona-ejecucion', exec ? [exec] : [], 'ejecucion', 'CPU libre');
+    renderZona('zona-terminado', terminados, 'terminado', 'Sin procesos terminados');
+
+    if (!data.corriendo && terminados.length > 0) {
+      cargarReporte();
+    }
+  } catch (e) {}
+}
+
+function renderZona(id, procs, tipo, msgVacio) {
+  const zona = document.getElementById(id);
+  if (!procs || !procs.length) {
+    zona.innerHTML = `<div class="empty-state">${msgVacio}</div>`;
+    return;
+  }
+  zona.innerHTML = procs.map(p => {
+    const prog = Math.round((p.progreso||0)*100);
+    const fillClass = tipo==='terminado'?'fill-terminado':(tipo==='ejecucion'?'fill-ejecucion':'fill-listo');
+    const cardClass = tipo==='ejecucion'?'proc-card en-ejecucion':(tipo==='terminado'?'proc-card terminado':'proc-card');
+    const badgeClass = p.prioridad===0?'badge-exp':'badge-noexp';
+    const badgeTxt = p.prioridad===0?'Expulsivo':'No Expulsivo';
+    return `
+    <div class="${cardClass}">
+      <div class="proc-card-title">${p.nombre}</div>
+      <div class="proc-card-meta">PID:${p.pid} · Q:${p.quantum} · Ej:${p.ejecuciones}</div>
+      <span class="proc-card-badge ${badgeClass}">${badgeTxt}</span>
+      <div class="progress-wrap">
+        <div class="progress-label"><span>${p.caracteresEscritos||0}/${p.quantum} chars</span><span>${prog}%</span></div>
+        <div class="progress-bar"><div class="progress-fill ${fillClass}" style="width:${prog}%"></div></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ─── Reporte ──────────────────────────────────────────────────────────────────
+async function cargarReporte() {
+  try {
+    const res = await fetch('/api/reporte');
+    const data = await res.json();
+    const tbody = document.getElementById('tbody-reporte');
+    if (!data.length) return;
+    tbody.innerHTML = data.map(p => `
+      <tr>
+        <td>${p.nombre}</td>
+        <td>${p.tiempoLlegada}</td>
+        <td>${p.rafaga} ms</td>
+        <td><span class="chip ${p.prioridad===0?'chip-exp':'chip-noexp'}">${p.prioridadTexto}</span></td>
+        <td>${p.turnaRound}</td>
+        <td>${p.tiempoFinalizacion}</td>
+        <td>${p.ejecuciones}</td>
+        <td><span class="chip chip-${p.estado.toLowerCase()}">${p.estado}</span></td>
+      </tr>`).join('');
+    actualizarGraficos(data);
+  } catch (e) {}
+}
+
+// ─── Gráficos ─────────────────────────────────────────────────────────────────
+function inicializarCharts() {
+  const defaults = { backgroundColor:'transparent', borderColor:'#6366f1', pointBackgroundColor:'#6366f1', tension:.4 };
+  const ctxTR = document.getElementById('canvas-chart').getContext('2d');
+  chartTR = { ctx: ctxTR, data: [], labels: [] };
+  const ctxRaf = document.getElementById('canvas-rafaga').getContext('2d');
+  chartRafaga = { ctx: ctxRaf, data: [], labels: [] };
+  dibujarChart(chartTR, [], [], '#6366f1', 'TurnaRound');
+  dibujarChart(chartRafaga, [], [], '#10b981', 'Ráfaga (ms)');
+}
+
+function actualizarGraficos(data) {
+  if (!data) return;
+  const labels = data.map(p => p.nombre);
+  const trData = data.map(p => p.turnaRound);
+  const rafData = data.map(p => p.rafaga);
+  dibujarChart(chartTR, labels, trData, '#6366f1', 'TurnaRound');
+  dibujarChart(chartRafaga, labels, rafData, '#10b981', 'Ráfaga (ms)');
+}
+
+function dibujarChart(chart, labels, data, color, label) {
+  const ctx = chart.ctx;
+  const canvas = ctx.canvas;
+  canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+  canvas.height = 250 * window.devicePixelRatio;
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  const w = canvas.offsetWidth, h = 250;
+
+  ctx.clearRect(0, 0, w, h);
+  if (!labels.length) {
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '13px Segoe UI';
+    ctx.textAlign = 'center';
+    ctx.fillText('Sin datos disponibles', w/2, h/2);
+    return;
+  }
+
+  const pad = { top:20, right:20, bottom:40, left:50 };
+  const innerW = w - pad.left - pad.right;
+  const innerH = h - pad.top - pad.bottom;
+  const maxVal = Math.max(...data, 1);
+  const step = innerW / Math.max(labels.length - 1, 1);
+
+  // Puntos
+  const points = labels.map((_, i) => ({
+    x: pad.left + i * step,
+    y: pad.top + innerH - (data[i] / maxVal) * innerH
+  }));
+
+  // Grilla
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = .5;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.top + (innerH / 4) * i;
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left + innerW, y); ctx.stroke();
+    ctx.fillStyle = '#94a3b8'; ctx.font = '11px Segoe UI'; ctx.textAlign = 'right';
+    ctx.fillText(Math.round(maxVal - (maxVal/4)*i), pad.left - 6, y + 4);
+  }
+
+  // Área rellena
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, pad.top + innerH);
+  points.forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.lineTo(points[points.length-1].x, pad.top + innerH);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + innerH);
+  grad.addColorStop(0, color + '55');
+  grad.addColorStop(1, color + '00');
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Línea
+  ctx.beginPath();
+  ctx.strokeStyle = color; ctx.lineWidth = 2;
+  points.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+  ctx.stroke();
+
+  // Puntos
+  points.forEach((p, i) => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 4, 0, Math.PI*2);
+    ctx.fillStyle = color; ctx.fill();
+    // Label x
+    ctx.fillStyle = '#94a3b8'; ctx.font = '11px Segoe UI'; ctx.textAlign = 'center';
+    ctx.fillText(labels[i], p.x, pad.top + innerH + 20);
+  });
+}
+
+// ─── Tabs ─────────────────────────────────────────────────────────────────────
+function setTab(id, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-' + id).classList.add('active');
+  if (id === 'reporte') cargarReporte();
+  if (id === 'grafico') { cargarReporte(); setTimeout(()=>window.dispatchEvent(new Event('resize')), 100); }
+}
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+function toast(msg, tipo='info') {
+  const cls = tipo==='ok'?'toast-ok':tipo==='err'?'toast-err':'toast-info';
+  const t = document.createElement('div');
+  t.className = 'toast ' + cls;
+  t.textContent = msg;
+  document.getElementById('toasts').appendChild(t);
+  setTimeout(() => { t.style.opacity='0'; t.style.transition='opacity .3s'; setTimeout(()=>t.remove(), 300); }, 3000);
+}
+</script>
+</body>
+</html>
